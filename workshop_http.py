@@ -40,6 +40,18 @@ def resource_id(path, collection):
     return identifier(unquote(suffix), 'resource id')
 
 
+class JsonResult:
+    """Return wrapper for endpoints whose status differs from the default 200."""
+
+    def __init__(self, status, payload):
+        self.status = status
+        self.payload = payload
+
+
+def reply(status, payload):
+    return JsonResult(status, payload)
+
+
 class JsonHandler(BaseHTTPRequestHandler):
     def do_GET(self):
         self._handle('GET')
@@ -87,13 +99,15 @@ class JsonHandler(BaseHTTPRequestHandler):
                 raise invalid('Invalid request path') from exc
             body = self._read_body() if method == 'POST' else None
             result = self.dispatch(method, path, body)
+            if isinstance(result, JsonResult):
+                self._write_json(result.status, result.payload)
+            else:
+                self._write_json(200, result)
         except Problem as exc:
             self._write_json(exc.status, {'error': exc.code, 'message': str(exc)})
         except sqlite3.Error as exc:
             self.log_error('Storage operation failed: %s', exc)
             self._write_json(500, {'error': 'storage_failure', 'message': 'Storage operation failed'})
-        else:
-            self._write_json(200, result)
 
 
 def serve_local(handler, port):

@@ -6,7 +6,7 @@ from issue.qualify import qualify_ticket
 from issue.retrieval import find_ticket
 from pattern.placement import Placement
 from workshop_db import write_transaction
-from workshop_values import conflict, fields, identifier
+from workshop_values import conflict, fields, identifier, invalid
 
 
 TICKET_SCHEMA = '''
@@ -23,16 +23,21 @@ class TicketRequest:
     roll_id: str
     pattern_id: str
     placement: Placement
+    instrumented: bool = False
 
     @classmethod
     def read(cls, data):
-        fields(data, ('ticket_id', 'roll_id', 'pattern_id', 'placement'))
+        fields(data, ('ticket_id', 'roll_id', 'pattern_id', 'placement'), ('instrumented',))
+        instrumented = data.get('instrumented', False)
+        if type(instrumented) is not bool:
+            raise invalid('instrumented must be a boolean')
         return cls(identifier(data['ticket_id'], 'ticket_id'), identifier(data['roll_id'], 'roll_id'),
-                   identifier(data['pattern_id'], 'pattern_id'), Placement.read(data['placement']))
+                   identifier(data['pattern_id'], 'pattern_id'), Placement.read(data['placement']),
+                   instrumented)
 
     def matches(self, packet):
-        return (self.roll_id, self.pattern_id, self.placement) == (
-            packet.roll_id, packet.pattern.pattern_id, packet.placement)
+        return (self.roll_id, self.pattern_id, self.placement, self.instrumented) == (
+            packet.roll_id, packet.pattern.pattern_id, packet.placement, packet.instrumented)
 
 
 def issue_ticket(db, request):
@@ -44,7 +49,7 @@ def issue_ticket(db, request):
             return prior
         qualified = qualify_ticket(db, request.roll_id, request.pattern_id, request.placement)
         held = place_hold(db, request.ticket_id, request.roll_id, qualified.span)
-        packet = freeze_ticket(request.ticket_id, held.hold_id, qualified)
+        packet = freeze_ticket(request.ticket_id, held.hold_id, qualified, request.instrumented)
         db.execute('INSERT INTO tickets (ticket_id, payload) VALUES (?, ?)',
                    (packet.ticket_id, canonical_ticket(packet)))
         return packet

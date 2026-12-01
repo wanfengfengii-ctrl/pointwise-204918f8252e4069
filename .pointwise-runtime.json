@@ -5,5 +5,5 @@
   "start": ["python3", "-B", "-m", "examples.blade_probe", "serve", "${POINTWISE_HOST}", "${POINTWISE_PORT}"],
   "readiness_path": "/cut-tickets/FIRST",
   "verify": ["python3", "-B", "check_project.py"],
-  "demo": ["python3", "-B", "-m", "examples.workday"]
+  "demo": ["python3", "-B", "-m", "examples.instrumented_demo"]
 }

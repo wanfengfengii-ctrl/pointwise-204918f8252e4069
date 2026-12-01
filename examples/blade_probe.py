@@ -115,13 +115,15 @@ def serve(root, sample, host, port):
     if host != HOST:
         raise ValueError('The workshop listens only on 127.0.0.1')
     with launch(root, 'blade', 'cut.blade_sim') as blade:
-        with launch(root, 'station', 'cut.station') as station:
+        with launch(root, 'station', 'cut.station', '--blade-port', str(blade),
+                    '--channel-policy', 'drain') as station:
             with launch(root, 'desk', 'issue.desk', '--station-db', str(root / 'station.sqlite'),
                         '--shift', 'Saturday-AM', port=port) as desk:
                 request(desk, '/rolls', sample['roll'])
                 request(desk, '/patterns', sample['pattern'])
-                request(desk, '/cut-tickets', sample['tickets'][0])
-                print(json.dumps({'port': desk, 'station_port': station, 'blade_port': blade}), flush=True)
+                request(desk, '/cut-tickets', {**sample['tickets'][0], 'instrumented': True})
+                print(json.dumps({'port': desk, 'station_port': station, 'blade_port': blade,
+                                  'channel_policy': 'drain'}), flush=True)
                 Event().wait()
 
 

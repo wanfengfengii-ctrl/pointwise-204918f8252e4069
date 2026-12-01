@@ -3,7 +3,7 @@ import json
 
 from fabric.intervals import Span
 from pattern.placement import Placement
-from workshop_values import canonical_json, conflict
+from workshop_values import canonical_json, conflict, fields
 
 
 RECEIPT_SCHEMA = '''
@@ -18,6 +18,25 @@ CREATE TABLE IF NOT EXISTS receipts (
 
 
 @dataclass(frozen=True)
+class DeviceProof:
+    sequence: int
+    placement: Placement
+
+    @classmethod
+    def read(cls, data):
+        if not isinstance(data, dict):
+            raise conflict('device_proof must be the blade original evidence')
+        fields(data, ('sequence', 'placement'))
+        sequence = data['sequence']
+        if type(sequence) is not int or sequence <= 0:
+            raise conflict('device_proof.sequence must be a positive integer')
+        return cls(sequence, Placement.read(data['placement']))
+
+    def to_payload(self):
+        return {'sequence': self.sequence, 'placement': self.placement.to_payload()}
+
+
+@dataclass(frozen=True)
 class CutReceipt:
     cut_id: str
     operation_id: str
@@ -25,19 +44,25 @@ class CutReceipt:
     intake_id: str
     placement: Placement
     span: Span
+    device_proof: DeviceProof | None = None
 
     @classmethod
     def from_payload(cls, payload):
+        proof = payload.get('device_proof')
         return cls(payload['cut_id'], payload['operation_id'], payload['ticket_id'],
                    payload['intake_id'], Placement.read(payload['placement']),
-                   Span.read(payload['span']))
+                   Span.read(payload['span']),
+                   None if proof is None else DeviceProof.read(proof))
 
     def to_payload(self):
-        return {
+        payload = {
             'cut_id': self.cut_id, 'operation_id': self.operation_id,
             'ticket_id': self.ticket_id, 'intake_id': self.intake_id,
             'placement': self.placement.to_payload(), 'span': self.span.to_payload(),
         }
+        if self.device_proof is not None:
+            payload['device_proof'] = self.device_proof.to_payload()
+        return payload
 
 
 @dataclass(frozen=True)

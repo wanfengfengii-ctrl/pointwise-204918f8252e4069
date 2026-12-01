@@ -40,11 +40,18 @@ class Workshop:
     def db_path(self, side):
         return self.root / f'{side}.sqlite'
 
-    def start(self, side, *, shift='Saturday-AM'):
+    def start(self, side, *, shift='Saturday-AM', blade_port=None, channel_policy='drain'):
         if side in self.processes:
             raise RuntimeError(f'{side} is already running')
-        module = {'station': 'cut.station', 'desk': 'issue.desk'}[side]
-        argv = [sys.executable, '-B', '-m', module, '--db', str(self.db_path(side)), '--port', '0']
+        if side == 'blade':
+            module, extra = 'cut.blade_sim', []
+        elif side == 'station':
+            module, extra = 'cut.station', []
+            if blade_port is not None:
+                extra.extend(['--blade-port', str(blade_port), '--channel-policy', channel_policy])
+        else:
+            module, extra = 'issue.desk', []
+        argv = [sys.executable, '-B', '-m', module, '--db', str(self.db_path(side)), '--port', '0', *extra]
         if side == 'desk':
             argv.extend(['--station-db', str(self.db_path('station')), '--shift', shift])
         output = self.root / f'{side}.out'
@@ -77,15 +84,19 @@ class Workshop:
             process.kill()
             process.wait(timeout=5)
 
-    def restart(self, side, **kwargs):
+    def restart(self, side, *, blade_port=None, channel_policy='drain', **kwargs):
         self.stop(side)
-        self.start(side, **kwargs)
+        if side == 'station' and blade_port is not None:
+            self.start(side, blade_port=blade_port, channel_policy=channel_policy, **kwargs)
+        else:
+            self.start(side, **kwargs)
 
     def close(self):
         try:
             self.stop('desk')
         finally:
             self.stop('station')
+            self.stop('blade')
 
     def request(self, side, method, path, payload=None):
         with closing(HTTPConnection('127.0.0.1', self.ports[side], timeout=8)) as conn:

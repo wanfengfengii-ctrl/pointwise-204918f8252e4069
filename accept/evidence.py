@@ -32,6 +32,13 @@ def verify_evidence(db, ticket, supplied_cut, disposition, supplied_spoilage):
         raise conflict('The original cut belongs to a different frozen ticket')
     if (receipt.placement, receipt.span) != (ticket.placement, ticket.span):
         raise conflict('The cut placement or material use differs from the frozen ticket')
+    if intake.packet.instrumented:
+        if receipt.device_proof is None:
+            raise conflict('The instrumented cut is missing its blade evidence')
+        if receipt.device_proof.placement != receipt.placement:
+            raise conflict('The blade evidence does not match the original cut placement')
+    elif receipt.device_proof is not None:
+        raise conflict('Blade evidence is only valid for instrumented trial tickets')
     spoilage = find_spoilage_by_cut(db, cut_id, archived=True)
     if disposition == 'good':
         if spoilage is not None or supplied_spoilage is not None:
